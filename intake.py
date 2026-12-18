@@ -10,7 +10,7 @@ def norm(s):
 def gemini(instruction,blob=None,key=None):
     key=key or os.getenv('GEMINI_API_KEY')
     if not key: raise ValueError('Set GEMINI_API_KEY to extract tables from screenshots or PDFs.')
-    model=os.getenv('GEMINI_MODEL','gemini-2.5-flash')
+    model=os.getenv('GEMINI_MODEL','gemini-3.8-flash')
     parts=[{'text':instruction}]
     if blob: parts.append({'inline_data':{'mime_type':blob[0],'data':base64.b64encode(blob[1]).decode()}})
     req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/'+model+':generateContent',
