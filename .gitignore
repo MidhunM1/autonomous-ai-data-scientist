@@ -1,0 +1,12 @@
+private/
+.venv/
+__pycache__/
+.env
+.pytest_cache/
+
+.streamlit/secrets.toml
+*.joblib
+*.pkl
+*.zip
+.env.*
+!.env.example

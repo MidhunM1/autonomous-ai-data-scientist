@@ -1,0 +1,17 @@
+numpy>=2,<3
+pandas>=2.2,<4
+streamlit>=1.45,<2
+langgraph>=1,<2
+pytest>=8
+fastapi
+uvicorn
+
+scikit-learn>=1.5
+pillow>=10.2
+openpyxl
+pyarrow
+plotly>=5.20
+scipy>=1.11
+xgboost>=2.1
+optuna>=4
+python-dotenv>=1
