@@ -65,14 +65,14 @@ def predict(df,m):
     p=design(x,m)@np.array(m['weights'])
     return np.array(m['classes'])[p.argmax(1)] if 'classes' in m else p
 
-def run(df,task,target,prompt,out,log=print,key=None,planning=None,prior=None,resolved=None,groq=None):
+def run(df,task,target,prompt,out,log=print,key=None,planning=None,prior=None,resolved=None,groq=None,provider=None):
     out=Path(out)
     out.mkdir(exist_ok=True,parents=True)
     rng=np.random.default_rng(42)
     r=dict(task=task,target=target,prompt=prompt,rows=len(df),scores={},agents=[],notes=[])
     scoped=outcome=unknown=None
     from providers import connection
-    ai=connection(key,groq,planning)
+    ai=connection(key,groq,planning,provider=provider)
     def collect():
         if df.empty or not df.columns.is_unique: raise ValueError("Provide a table with unique column names and at least one row.")
         if len(df.columns)>500 or df.size>3000000 or len(df)>100000: raise ValueError('This build accepts up to 100,000 rows, 500 columns and 3 million cells.')
@@ -80,7 +80,7 @@ def run(df,task,target,prompt,out,log=print,key=None,planning=None,prior=None,re
         df.to_csv(out/'input.csv',index=False)
     def manager():
         nonlocal task,target
-        p=resolved or decide(df,prompt,key,planning,prior,groq)
+        p=resolved or decide(df,prompt,key,planning,prior,groq,provider=provider)
         if not resolved and task!='Auto':
             p.update(task=task,target=target,mode='prediction' if target else 'summary')
         task,target=p['task'],p['target']
@@ -94,6 +94,8 @@ def run(df,task,target,prompt,out,log=print,key=None,planning=None,prior=None,re
         profile['missing_cells']=df.isna().sum()
         profile['distinct_values']=df.nunique()
         profile.to_csv(out/'profile.csv')
+    def missing_analysis():
+        r['missing_by_column']={str(k):int(v) for k,v in df.isna().sum().items() if v}
     def clean():
         nonlocal df,scoped
         df=tidy(df)
@@ -327,7 +329,7 @@ def run(df,task,target,prompt,out,log=print,key=None,planning=None,prior=None,re
         (out/'results.json').write_text(json.dumps(r,indent=2,allow_nan=False))
     stages=[
         ('Data collection',collect),('Problem understanding',manager),('Data profiling',analysis),
-        ('Cleaning and preprocessing',clean),('Exploratory analysis',explore),('Statistical analysis',tests),
+        ('Missing data analysis',missing_analysis),('Cleaning and preprocessing',clean),('Exploratory analysis',explore),('Statistical analysis',tests),
         ('Solution selection',lambda:log(task if task!='EDA' else 'Use observed data')),
         ('Feature engineering',features),('Training',training),('Evaluation',evaluate),('Optimisation',optimise),('Cross-validation benchmark',cv),('Specialised analysis',special_analysis),
         ('Explainability and predictions',explain),('Recommendations',lambda:recommend(r)),('AI evidence review',interpretation),

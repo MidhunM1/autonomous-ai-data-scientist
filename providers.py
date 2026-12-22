@@ -30,8 +30,12 @@ class Connection:
                 errors.append('Groq '+(str(exc.code) if hasattr(exc,'code') else type(exc).__name__))
         raise RuntimeError('AI provider unavailable: '+', '.join(errors or ['not configured']))
 
-def connection(key=None,groq=None,planning=False):
+def connection(key=None,groq=None,planning=False,provider=None):
     # On a public host never expose a developer's shared API quota to anonymous users.
     public=os.getenv('PUBLIC_DEMO')=='1'
-    return Connection(key or ('' if public else os.getenv('GEMINI_API_KEY','')),
-                      groq or ('' if public else os.getenv('GROQ_API_KEY','')),bool(planning))
+    gemini_key=key or ('' if public else os.getenv('GEMINI_API_KEY',''))
+    groq_key=groq or ('' if public else os.getenv('GROQ_API_KEY',''))
+    if provider in ('Gemini','Groq','Local analysis'):
+        if provider!='Gemini':gemini_key=''
+        if provider!='Groq':groq_key=''
+    return Connection(gemini_key,groq_key,bool(planning))

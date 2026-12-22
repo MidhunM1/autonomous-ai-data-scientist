@@ -46,7 +46,7 @@ def mentions(k,q):
     terms=re.findall('[a-z0-9]+',words)
     return bool(terms and re.search(r'\b'+r'[\W_]*'.join(map(re.escape,terms))+r's?\b',q))
 
-def decide(d,question,key=None,planning=False,prior=None,groq=None):
+def decide(d,question,key=None,planning=False,prior=None,groq=None,provider=None):
     q=question.lower().strip()
     cols=list(d)
     explicit=[k for k in cols if mentions(k,q)]
@@ -87,10 +87,10 @@ def decide(d,question,key=None,planning=False,prior=None,groq=None):
     why=bool(re.search('why|reason|factor|driver|explain|associat|relationship|influence|recommend|reduce|prevent|correlat|impact',q))
     mode='cluster' if cluster else 'prediction' if predict else 'diagnosis' if why else 'summary'
     target=flag if sub else None
+    from providers import connection
+    conn=connection(key,groq,planning,provider=provider)
     provider='Local planner'
     notes=[]
-    from providers import connection
-    conn=connection(key,groq,planning)
     if planning and conn.available():
         try:
             schema={k:[str(v.dtype),int(v.nunique())] for k,v in d.items()}

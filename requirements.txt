@@ -1,6 +1,6 @@
 numpy>=2,<3
 pandas>=2.2,<4
-streamlit>=1.45,<2
+streamlit>=1.55,<2
 langgraph>=1,<2
 pytest>=8
 fastapi

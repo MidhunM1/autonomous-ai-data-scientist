@@ -1,0 +1,4 @@
+Chat workspace release (2026-12-22)
+Automated tests: 19 passed in 28.70 seconds, including selected-provider schema/evidence routing.
+Local browser verified: sign-in screen, guest access, model selector, file attachment control, background churn train, charts, naturally resolved Classification/churn target, saved model, held-out accuracy and PDF/ZIP/prediction buttons. Sample: 600 synthetic records, 161 cancellations, held-out test accuracy 72.5% (120 test rows).
+Supabase: dedicated private workspace bucket and four RLS policies confirmed. End-to-end verified user email/SMTP and live provider responses remain unverified. Public Gemini/Groq connections require user keys.

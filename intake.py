@@ -77,7 +77,9 @@ def load(name,raw,key=None):
                     pixels=np.asarray(im.convert('RGB').resize((6,6))).flatten()
                     rows.append(dict(image_id=i.filename,**{f'pixel_{j}':int(v) for j,v in enumerate(pixels)},label=path.parent.name))
         d=pd.DataFrame(rows)
-    else: d=pd.read_csv(b,sep='\t' if ext=='.tsv' else ',')
+    elif ext=='.txt': d=pd.read_csv(b,sep=None,engine='python')
+    elif ext in ('.csv','.tsv'): d=pd.read_csv(b,sep='\t' if ext=='.tsv' else ',')
+    else: raise ValueError('Unsupported dataset type. Upload a supported tabular file, PDF/image table or ZIP of labelled images.')
     if d.empty: raise ValueError('No usable rows found. For image training upload a ZIP with one folder per class.')
     d.columns=[str(k).strip() for k in d]
     if not d.columns.is_unique or '' in d.columns: raise ValueError('Column names must be unique and nonempty.')

@@ -1,2 +1,16 @@
 [server]
 maxUploadSize = 25
+
+[theme]
+base = "light"
+primaryColor = "#0C806A"
+backgroundColor = "#F6F8FA"
+secondaryBackgroundColor = "#E8F1F0"
+textColor = "#142D37"
+font = "sans serif"
+
+[theme.sidebar]
+backgroundColor = "#122B33"
+secondaryBackgroundColor = "#24474F"
+textColor = "#F0FAF8"
+primaryColor = "#50C5A4"
