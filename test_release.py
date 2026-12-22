@@ -23,12 +23,8 @@ def test_forecast(tmp_path):
 def test_fallback(monkeypatch):
     import intake,providers
     def fail(*a,**k):raise TimeoutError()
-    class Response:
-        def __enter__(self):return self
-        def __exit__(self,*a):pass
-        def read(self):return json.dumps({'choices':[{'message':{'content':json.dumps({'target':'label'})}}]}).encode()
     monkeypatch.setattr(intake,'gemini',fail)
-    monkeypatch.setattr(providers.urllib.request,'urlopen',lambda *a,**k:Response())
+    monkeypatch.setattr(providers,'groq_json',lambda prompt,key,role:{'target':'label'})
     ans,who=Connection('test','test',True).ask('plan')
     assert who=='Groq' and ans['target']=='label'
 

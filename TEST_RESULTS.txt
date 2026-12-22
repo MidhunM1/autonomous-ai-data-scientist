@@ -1,4 +1,9 @@
 Chat workspace release (2026-12-22)
-Automated tests: 19 passed in 28.70 seconds, including selected-provider schema/evidence routing.
-Local browser verified: sign-in screen, guest access, model selector, file attachment control, background churn train, charts, naturally resolved Classification/churn target, saved model, held-out accuracy and PDF/ZIP/prediction buttons. Sample: 600 synthetic records, 161 cancellations, held-out test accuracy 72.5% (120 test rows).
-Supabase: dedicated private workspace bucket and four RLS policies confirmed. End-to-end verified user email/SMTP and live provider responses remain unverified. Public Gemini/Groq connections require user keys.
+Live verification:
+- Gemini gemini-3.5-flash-lite: actual JSON response and successful dataset planning/evidence interpretation.
+- Groq openai/gpt-oss-20b: model list and actual JSON response via official SDK; successful dataset planning/evidence interpretation.
+- Supabase: actual public app sign-in, sign-out, 600-record training run saved to private Storage, sign-in again restored the chat, dataset, PDF/ZIP/predictions. Second account did not see the first account's conversation. Bucket and four access policies checked.
+- Recovery: the actual email reached the project owner, original link accepted by the public app, password updated, and recovered account signed in.
+- Supabase built-in SMTP is limited to project team addresses; custom SMTP is still required for unrestricted public email signups/password resets. Public model connections use user-provided keys.
+- Local Iris benchmark: 150 real measurements, automatic classification target species, 93.33% held-out accuracy, report and predictions generated.
+Automated regression suite: 20 passed in 33.30 seconds.

@@ -53,10 +53,18 @@ def recover(email):
 def confirm_recovery(email,token,password):
     session=call('verify',verification_payload(email,token,'recovery'))
     if not session.get('access_token'):raise ValueError('Recovery code invalid.')
+    return change_password(session['access_token'],password)
+
+def change_password(access,password):
+    if len(password)<10:raise ValueError('Use at least 10 password characters.')
+    if not access:raise ValueError('Sign in again first.')
     url,key=config()
     req=urllib.request.Request(url+'/auth/v1/user',method='PUT',data=json.dumps({'password':password}).encode(),
-        headers={'apikey':key,'Authorization':'Bearer '+session['access_token'],'Content-Type':'application/json'})
-    with urllib.request.urlopen(req,timeout=15) as r:return json.load(r)
+        headers={'apikey':key,'Authorization':'Bearer '+access,'Content-Type':'application/json'})
+    try:
+        with urllib.request.urlopen(req,timeout=15) as r:return json.load(r)
+    except urllib.error.HTTPError as exc:
+        raise ValueError(f'Password change rejected ({exc.code}). Sign in again or use Forgot password.') from None
 
 def sign_out(access):
     try:call('logout',{},access)

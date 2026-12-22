@@ -69,3 +69,23 @@ def test_verification_payload(monkeypatch):
         cloud_auth.verification_payload('demo@example.com',url.replace('example.supabase.co','other.example.com'),'recovery')
     with pytest.raises(ValueError):
         cloud_auth.verification_payload('demo@example.com',url,'signup')
+
+def test_password_change(monkeypatch):
+    import cloud_auth
+    monkeypatch.setenv('SUPABASE_URL','https://example.supabase.co')
+    monkeypatch.setenv('SUPABASE_PUBLISHABLE_KEY','test-key')
+    calls=[]
+    class Response:
+        def __enter__(self):return self
+        def __exit__(self,*a):pass
+        def read(self):return b'{"id":"test-user"}'
+    def request(req,timeout):
+        calls.append(req)
+        assert req.get_method()=='PUT'
+        assert req.full_url=='https://example.supabase.co/auth/v1/user'
+        assert json.loads(req.data)=={'password':'new-test-pass'}
+        return Response()
+    monkeypatch.setattr(cloud_auth.urllib.request,'urlopen',request)
+    assert cloud_auth.change_password('test-token','new-test-pass')['id']=='test-user'
+    with pytest.raises(ValueError):cloud_auth.change_password('test-token','short')
+    assert len(calls)==1

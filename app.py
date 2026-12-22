@@ -232,6 +232,19 @@ with st.sidebar:
                 if store:store.save_title(p)
                 st.rerun()
             except Exception as exc:st.error(str(exc))
+        if store:
+            st.divider()
+            with st.form('change_password'):
+                st.caption('Account password')
+                new_pwd=st.text_input('New password',type='password')
+                confirm_pwd=st.text_input('Confirm new password',type='password')
+                if st.form_submit_button('Change password'):
+                    try:
+                        if running:raise ValueError('Wait for the analysis to finish.')
+                        if new_pwd!=confirm_pwd:raise ValueError('Passwords do not match.')
+                        cloud_auth.change_password(store._access(),new_pwd)
+                        st.success('Password changed. Use the new password next time you sign in.')
+                    except Exception as exc:st.error(str(exc))
         st.caption('Theme can also be changed in the Streamlit settings menu.')
     with st.popover('Delete chat',use_container_width=True):
         st.warning('Permanently delete this conversation and its saved dataset and results?')
