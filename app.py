@@ -74,13 +74,13 @@ if 'user' not in ss and cloud_auth.enabled():
         mode=st.radio('Account',['Sign in','Create account','Verify email','Send recovery code','Reset password'],horizontal=True)
         email=st.text_input('Email').strip()
         pwd=st.text_input('Password / new password',type='password')
-        code=st.text_input('Email verification or recovery code')
+        code=st.text_input('Email verification code or original link',type='password',help='Paste the code, or copy the original link from the email without opening it.')
         if st.form_submit_button('Continue',type='primary'):
             try:
                 if not email or '@' not in email:raise ValueError('Enter a valid email.')
                 if mode=='Send recovery code':
                     cloud_auth.recover(email)
-                    st.info('Check your email for a recovery code.')
+                    st.info('Check your email. Copy the original recovery link or code into Reset password.')
                 elif mode=='Reset password':
                     if len(pwd)<10:raise ValueError('Use at least 10 password characters.')
                     cloud_auth.confirm_recovery(email,code,pwd)
@@ -89,7 +89,7 @@ if 'user' not in ss and cloud_auth.enabled():
                     if len(pwd)<10:raise ValueError('Use at least 10 password characters.')
                     session=cloud_auth.register(email,pwd)
                     if session.get('access_token'):enter_cloud(session)
-                    else:st.info('Check your email for the verification code or link, then verify and sign in.')
+                    else:st.info('Check your email. Confirm by opening the link or paste the original link into Verify email, then sign in.')
                 elif mode=='Verify email':
                     session=cloud_auth.verify_signup(email,code)
                     if session.get('access_token'):enter_cloud(session)

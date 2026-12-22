@@ -1,7 +1,7 @@
 """Optional Supabase Auth via its HTTPS API. No service-role credential needed."""
 import json, os, re, urllib.request, urllib.error
 from pathlib import Path
-from urllib.parse import urlparse, urlencode
+from urllib.parse import urlparse, urlencode, parse_qs
 from uuid import UUID
 
 def config():
@@ -30,14 +30,28 @@ def sign_in(email,password):
 def register(email,password):
     return call('signup',{'email':email,'password':password})
 
+def verification_payload(email,token,kind):
+    token=token.strip()
+    if token.startswith('https://'):
+        link=urlparse(token)
+        if link.scheme!='https' or link.netloc!=urlparse(config()[0]).netloc or link.path!='/auth/v1/verify':
+            raise ValueError('Use the original verification link from the email.')
+        params=parse_qs(link.query)
+        if params.get('type',[''])[0]!=kind:raise ValueError('This email link is for a different action.')
+        code=params.get('token',[''])[0] or params.get('token_hash',[''])[0]
+        if not re.fullmatch(r'[A-Za-z0-9_-]{12,300}',code):raise ValueError('Invalid email verification link.')
+        return {'token_hash':code,'type':kind}
+    if not re.fullmatch(r'\d{6,10}',token):raise ValueError('Enter the verification code or copy the original email link.')
+    return {'email':email,'token':token,'type':kind}
+
 def verify_signup(email,token):
-    return call('verify',{'email':email,'token':token,'type':'signup'})
+    return call('verify',verification_payload(email,token,'signup'))
 
 def recover(email):
     return call('recover',{'email':email})
 
 def confirm_recovery(email,token,password):
-    session=call('verify',{'email':email,'token':token,'type':'recovery'})
+    session=call('verify',verification_payload(email,token,'recovery'))
     if not session.get('access_token'):raise ValueError('Recovery code invalid.')
     url,key=config()
     req=urllib.request.Request(url+'/auth/v1/user',method='PUT',data=json.dumps({'password':password}).encode(),

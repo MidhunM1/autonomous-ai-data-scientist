@@ -58,3 +58,14 @@ def test_user_isolation_and_cloud_restore(tmp_path,monkeypatch):
     assert (restored/'cloud_saved').exists()
     s1.delete_project(p)
     assert s1.restore(tmp_path/'empty')==0
+
+def test_verification_payload(monkeypatch):
+    import cloud_auth
+    monkeypatch.setenv('SUPABASE_URL','https://example.supabase.co')
+    url='https://example.supabase.co/auth/v1/verify?token=abcdefghijklmno&type=recovery'
+    assert cloud_auth.verification_payload('demo@example.com',url,'recovery')=={'type':'recovery','token_hash':'abcdefghijklmno'}
+    assert cloud_auth.verification_payload('demo@example.com','123456','signup')['token']=='123456'
+    with pytest.raises(ValueError):
+        cloud_auth.verification_payload('demo@example.com',url.replace('example.supabase.co','other.example.com'),'recovery')
+    with pytest.raises(ValueError):
+        cloud_auth.verification_payload('demo@example.com',url,'signup')
