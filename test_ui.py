@@ -2,7 +2,7 @@ from streamlit.testing.v1 import AppTest
 from pathlib import Path
 import shutil
 def test_ui(tmp_path,monkeypatch):
-    for name in ['app.py','requirements.txt','engine.py','report.py','intake.py','demo.py','api.py','questions.py','evidence.py','dashboard.py','cloud_auth.py','jobs.py','providers.py','special.py']:
+    for name in ['app.py','requirements.txt','engine.py','report.py','intake.py','demo.py','api.py','questions.py','evidence.py','dashboard.py','cloud_auth.py','cloud_store.py','jobs.py','providers.py','special.py']:
         shutil.copy(name,tmp_path/name)
     monkeypatch.chdir(tmp_path)
     t=AppTest.from_file('app.py',default_timeout=60).run()

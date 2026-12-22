@@ -38,50 +38,72 @@ from engine import drift
 import os,tempfile
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).with_name('.env'),override=False)
-import cloud_auth
+import cloud_auth,cloud_store
 from jobs import submit,status as job_status
 ss=st.session_state
 root=Path(os.getenv('DATA_ROOT','private'))
 root.mkdir(exist_ok=True,parents=True)
 public=os.getenv('PUBLIC_DEMO')=='1'
+def demo_login():
+    ss.user=Path(tempfile.mkdtemp(prefix='scientist-demo-'))
+    ss.is_demo=True
+    p=ss.user/'example'
+    p.mkdir()
+    (p/'title').write_text('Example analysis',encoding='utf8')
+    from demo import sample
+    sample().to_csv(p/'current.csv',index=False)
+    ss.next_project=p
+    ss['prompt'+p.name]='Why are customers cancelling? Compare plans and predict churn.'
+    st.rerun()
+def enter_cloud(session):
+    store=cloud_store.Store(session)
+    home=Path(tempfile.mkdtemp(prefix='scientist-cloud-'))
+    try:
+        restored=store.restore(home)
+    except Exception:
+        shutil.rmtree(home,ignore_errors=True)
+        raise
+    ss.user=home
+    ss.cloud_store=store
+    ss.cloud_restored=restored
+    st.rerun()
 if 'user' not in ss and cloud_auth.enabled():
     brand()
-    banner('YOUR ACCOUNT','Sign in to your data workspace','Your email is verified by Supabase Auth.')
+    banner('YOUR ACCOUNT','Sign in to your data workspace','Your projects, datasets, results and experiment history are saved to your private cloud account.')
     with st.form('cloud_account'):
-        mode=st.radio('Account',['Sign in','Create account','Send recovery code','Reset password'],horizontal=True)
-        email=st.text_input('Email')
+        mode=st.radio('Account',['Sign in','Create account','Verify email','Send recovery code','Reset password'],horizontal=True)
+        email=st.text_input('Email').strip()
         pwd=st.text_input('Password / new password',type='password')
-        code=st.text_input('Recovery code (reset only)')
+        code=st.text_input('Email verification or recovery code')
         if st.form_submit_button('Continue',type='primary'):
             try:
+                if not email or '@' not in email:raise ValueError('Enter a valid email.')
                 if mode=='Send recovery code':
                     cloud_auth.recover(email)
-                    st.info('Check your email for recovery instructions.')
+                    st.info('Check your email for a recovery code.')
                 elif mode=='Reset password':
+                    if len(pwd)<10:raise ValueError('Use at least 10 password characters.')
                     cloud_auth.confirm_recovery(email,code,pwd)
                     st.success('Password changed. Sign in.')
                 elif mode=='Create account':
-                    cloud_auth.register(email,pwd)
-                    st.info('Check your email to verify your account, then sign in.')
+                    if len(pwd)<10:raise ValueError('Use at least 10 password characters.')
+                    session=cloud_auth.register(email,pwd)
+                    if session.get('access_token'):enter_cloud(session)
+                    else:st.info('Check your email for the verification code or link, then verify and sign in.')
+                elif mode=='Verify email':
+                    session=cloud_auth.verify_signup(email,code)
+                    if session.get('access_token'):enter_cloud(session)
+                    else:st.success('Email verified. Sign in.')
                 else:
-                    ss.user=cloud_auth.user_folder(root,cloud_auth.sign_in(email,pwd))
-                    st.rerun()
-            except Exception as exc:st.error(str(exc) if isinstance(exc,ValueError) else 'Authentication service unavailable.')
+                    enter_cloud(cloud_auth.sign_in(email,pwd))
+            except (ValueError,cloud_store.CloudError) as exc:st.error(str(exc))
+            except Exception:st.error('Authentication or cloud storage unavailable. Try again.')
+    if public and st.button('Continue as guest (temporary workspace)'):demo_login()
     st.stop()
 if 'user' not in ss and public:
     brand()
     banner('PUBLIC DEMO','Autonomous AI Data Scientist','Try automated data analysis using an isolated temporary workspace. Avoid confidential data.')
-    if st.button('Start demo workspace',type='primary'):
-        ss.user=Path(tempfile.mkdtemp(prefix='scientist-demo-'))
-        ss.is_demo=True
-        p=ss.user/'example'
-        p.mkdir()
-        (p/'title').write_text('Example analysis')
-        from demo import sample
-        sample().to_csv(p/'current.csv',index=False)
-        ss.next_project=p
-        ss['prompt'+p.name]='Why are customers cancelling? Compare plans and predict churn.'
-        st.rerun()
+    if st.button('Start demo workspace',type='primary'):demo_login()
     st.stop()
 if 'user' not in ss:
     brand()
@@ -109,6 +131,9 @@ if 'user' not in ss:
                 else: st.error('Invalid login')
     st.stop()
 home=ss.user
+store=ss.get('cloud_store')
+if store:st.caption('Cloud workspace: signed in. Completed experiments sync privately to your account.')
+elif public:st.caption('Guest workspace: experiments are temporary. Export results before leaving.')
 projects=list(home.glob('*/title'))
 title=lambda p:(p/'title').read_text(encoding='utf8')
 logo,switch,create,settings,account=st.columns([2,2.4,1.5,1.5,1.2],vertical_alignment='center')
@@ -119,6 +144,7 @@ if projects:
 if account.button('Sign out',use_container_width=True):
     for key in list(ss.keys()):
         if key.startswith('job_') and hasattr(ss[key],'cancel'):ss[key].cancel()
+    if store:cloud_auth.sign_out(store.token)
     ss.clear()
     st.rerun()
 if not projects:
@@ -128,7 +154,12 @@ with create.popover('New project',use_container_width=True) if projects else st.
     if st.button('Create project') and new.strip():
         p=home/secrets.token_hex(8)
         p.mkdir()
-        (p/'title').write_text(new,encoding='utf8')
+        (p/'title').write_text(new.strip()[:200],encoding='utf8')
+        if store:
+            try:store.save_title(p)
+            except Exception as exc:
+                shutil.rmtree(p,ignore_errors=True)
+                st.error(str(exc));st.stop()
         ss.next_project=p
         st.rerun()
 if not projects: st.stop()
@@ -146,23 +177,33 @@ with settings.popover('Settings',use_container_width=True):
             ss.gemini=newkey.strip()
             ss.groq=newgroq.strip()
             ss.planning=planning
-    if st.button('Test AI connection'):
-        from providers import connection
-        try:
-            ans,provider=connection(ss.gemini,ss.groq,True).ask('Return a JSON object with ok set to true.')
-            if isinstance(ans,dict) and ans.get('ok') is True:st.success(provider+' responded successfully.')
-            else:st.warning('Provider responded, but the JSON was unexpected.')
-        except RuntimeError as exc:st.error(str(exc))
+    from providers import connection,Connection
+    cfg=connection(ss.gemini,ss.groq,True)
+    for label,provider_connection in [('Gemini',Connection(gemini=cfg.gemini,enabled=True)),('Groq',Connection(groq=cfg.groq,enabled=True))]:
+        if st.button('Test '+label+' connection',key='test_'+label):
+            try:
+                ans,provider=provider_connection.ask('Return a JSON object with ok set to true.')
+                if isinstance(ans,dict) and ans.get('ok') is True:st.success(provider+' responded successfully.')
+                else:st.warning('Provider responded, but the JSON was unexpected.')
+            except RuntimeError as exc:st.error(str(exc))
     st.caption('Provider configured' if ss.gemini or ss.groq or (not public and (os.getenv('GEMINI_API_KEY') or os.getenv('GROQ_API_KEY'))) else 'Local analysis active')
     with st.expander('Project settings'):
         label=st.text_input('Name',title(p))
         if st.button('Rename') and label.strip():
-            (p/'title').write_text(label,encoding='utf8')
+            old=title(p)
+            (p/'title').write_text(label.strip()[:200],encoding='utf8')
+            if store:
+                try:store.save_title(p)
+                except Exception as exc:
+                    (p/'title').write_text(old,encoding='utf8');st.error(str(exc));st.stop()
             st.rerun()
         if st.checkbox('Delete all project data',key=str(p)) and st.button('Delete project'):
             active=ss.get('job_'+str(p))
             if active and job_status(active.folder)['state'] in ('queued','running'): st.warning('Cancel the analysis first.')
             else:
+                if store:
+                    try:store.delete_project(p)
+                    except Exception as exc:st.error(str(exc));st.stop()
                 shutil.rmtree(p)
                 st.rerun()
 page=st.radio('Workspace',['Analyze','Explore','History','Predict'],horizontal=True,label_visibility='collapsed')
@@ -196,6 +237,7 @@ def main():
                 if st.button('Load synthetic subscription example'):
                     from demo import sample
                     sample().to_csv(data,index=False)
+                    if store:store.save_dataset(p)
                     ss['prompt'+p.name]='Why are customers cancelling? How many cancelled by plan? Predict churn too.'
                     st.rerun()
         with right.container(border=True):
@@ -213,7 +255,7 @@ def main():
                 c1,c2=st.columns(2)
                 if c1.button('Refresh progress'):st.rerun()
                 if c2.button('Cancel analysis'):active.cancel();st.rerun()
-            elif state.get('state')=='complete':
+            elif (active.folder/'results.json').exists():
                 ss['last'+p.name]=active.folder
                 last=active.folder
                 if st.button('Dismiss job status'):
@@ -236,6 +278,9 @@ def main():
                     d.to_csv(data,index=False)
                     def work(log):
                         run(d,task='Auto',target=None,prompt=prompt,out=a,log=log,key=gk,groq=gq,planning=use_ai,prior=previous)
+                        if store:
+                            log('Saving private cloud experiment')
+                            store.save_run(p,a)
                     ss['job_'+str(p)]=submit(a,work)
                     ss['source'+p.name]=getattr(upload,'file_id',None)
                     st.rerun()
@@ -245,11 +290,21 @@ def main():
                     status.update(label='Could not finish this analysis',state='error')
                     raise
                 if upload: shutil.copy(a/'input.csv',data)
+                if store:
+                    try:store.save_run(p,a)
+                    except Exception as exc:st.warning('Analysis is local only: '+str(exc))
                 ss['last'+p.name]=a
                 ss['source'+p.name]=getattr(upload,'file_id',None)
                 status.update(label='Analysis complete',state='complete',expanded=False)
         a=ss.get('last'+p.name,last)
-        if a and a.exists() and (go or not upload or ss.get('source'+p.name)==getattr(upload,'file_id',None)):
+        if a and (a/'results.json').exists() and (go or not upload or ss.get('source'+p.name)==getattr(upload,'file_id',None)):
+            if store:
+                if (a/'cloud_saved').exists():st.success('Saved to your private cloud history.')
+                elif not busy:
+                    st.warning('This result is local only; sync before signing out.')
+                    if st.button('Retry cloud save'):
+                        try:store.save_run(p,a);st.rerun()
+                        except Exception as exc:st.error(str(exc))
             if not go: st.caption('Latest saved answer for this project')
             display(a)
         return
@@ -272,7 +327,9 @@ def main():
         if not runs: st.info('Run an experiment first.'); return
         a=st.selectbox('Experiment',runs,format_func=lambda a:datetime.datetime.strptime(a.name,'%Y%m%d-%H%M%S-%f').strftime('%d %b %Y, %H:%M')+' · '+read(a/'results.json')['task']+' · '+read(a/'results.json')['prompt'][:55])
         r=read(a/'results.json')
-        if page=='History': display(a)
+        if page=='History':
+            if store and (a/'cloud_saved').exists():st.caption('Saved cloud experiment')
+            display(a)
         elif (a/'model.json').exists():
             st.caption(r['prompt'])
             m=read(a/'model.json')

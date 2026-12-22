@@ -30,6 +30,9 @@ def sign_in(email,password):
 def register(email,password):
     return call('signup',{'email':email,'password':password})
 
+def verify_signup(email,token):
+    return call('verify',{'email':email,'token':token,'type':'signup'})
+
 def recover(email):
     return call('recover',{'email':email})
 
@@ -40,6 +43,10 @@ def confirm_recovery(email,token,password):
     req=urllib.request.Request(url+'/auth/v1/user',method='PUT',data=json.dumps({'password':password}).encode(),
         headers={'apikey':key,'Authorization':'Bearer '+session['access_token'],'Content-Type':'application/json'})
     with urllib.request.urlopen(req,timeout=15) as r:return json.load(r)
+
+def sign_out(access):
+    try:call('logout',{},access)
+    except Exception:pass
 
 def user_folder(root,session):
     # Stable, validated UUID from Supabase, never a path supplied by the browser.
