@@ -28,6 +28,23 @@ def test_fallback(monkeypatch):
     ans,who=Connection('test','test',True).ask('plan')
     assert who=='Groq' and ans['target']=='label'
 
+def test_hosted_keys_restricted_to_verified_owner(monkeypatch):
+    from providers import session_keys,connection
+    monkeypatch.setenv('PUBLIC_DEMO','1')
+    monkeypatch.setenv('MANAGED_PROVIDER_OWNER_ID','owner-account')
+    monkeypatch.setenv('GEMINI_API_KEY','host-gemini')
+    monkeypatch.setenv('GROQ_API_KEY','host-groq')
+    assert session_keys(None)==('','')
+    assert session_keys('other-account')==('','')
+    assert not connection(*session_keys('other-account')).available()
+    assert session_keys('owner-account')==('host-gemini','host-groq')
+    assert session_keys('owner-account','own-key')==('own-key','host-groq')
+    assert session_keys('other-account','personal-key')==('personal-key','')
+    assert 'host-gemini' not in repr(connection(*session_keys('owner-account')))
+    monkeypatch.setenv('PUBLIC_DEMO','0')
+    assert session_keys('owner-account')==('','')
+    assert connection().available()
+
 def test_job(tmp_path):
     import threading
     ready=threading.Event()

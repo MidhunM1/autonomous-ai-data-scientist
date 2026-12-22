@@ -8,13 +8,14 @@ from engine import run, predict, drift
 from intake import load
 from dashboard import display
 from jobs import submit, status as job_status
-from providers import connection
+from providers import connection, session_keys
 import cloud_auth, cloud_store
 
 st.set_page_config(page_title='Autonomous AI Data Scientist', page_icon='📊', layout='wide', initial_sidebar_state='auto')
 load_dotenv(Path(__file__).with_name('.env'),override=False)
 # Streamlit Cloud injects settings via secrets; local .env remains optional.
-for name in ('SUPABASE_URL','SUPABASE_PUBLISHABLE_KEY','SUPABASE_ANON_KEY'):
+for name in ('SUPABASE_URL','SUPABASE_PUBLISHABLE_KEY','SUPABASE_ANON_KEY',
+             'GEMINI_API_KEY','GROQ_API_KEY','MANAGED_PROVIDER_OWNER_ID'):
     if not os.getenv(name):
         try:
             if st.secrets.get(name): os.environ[name]=str(st.secrets[name])
@@ -145,6 +146,9 @@ if 'user' not in ss:
 home=ss.user
 store=ss.get('cloud_store')
 
+def effective_keys():
+    return session_keys(store.uid if store else None,ss.get('gemini',''),ss.get('groq',''))
+
 def title(p):return (p/'title').read_text(encoding='utf8')
 def runs(p):return sorted([a.parent for a in p.glob('*/results.json')])
 def read(a):return json.loads(a.read_text(encoding='utf8'))
@@ -219,7 +223,7 @@ with st.sidebar:
         provider=ss.get('provider','Gemini')
         if st.button('Test selected model'):
             try:
-                cfg=connection(ss.gemini,ss.groq,True,provider=provider)
+                cfg=connection(*effective_keys(),planning=True,provider=provider)
                 result,who=cfg.ask('Return the JSON object {"ok":true}.')
                 if result.get('ok') is True:st.success(who+' is connected.')
                 else:st.warning('Model responded but returned unexpected JSON.')
@@ -257,7 +261,7 @@ with header:
     if history or data.exists():st.subheader(title(p))
 with selector:
     provider=st.selectbox('Answer model',['Gemini','Groq','Local analysis'],key='provider')
-cfg=connection(ss.get('gemini',''),ss.get('groq',''),provider!='Local analysis',provider=provider)
+cfg=connection(*effective_keys(),planning=provider!='Local analysis',provider=provider)
 if provider!='Local analysis' and not cfg.available():
     st.caption(f'{provider} key not configured. Calculations still run locally. Add a key in Settings.')
 elif provider!='Local analysis':
@@ -272,8 +276,7 @@ def submit_request(prompt,upload=None):
     if upload and upload.size>25*1024*1024:raise ValueError('Upload limit is 25 MB.')
     if busy(active_job(p)):raise ValueError('An analysis is already running in this chat.')
     # Snapshot the chat, prompt, provider and file; the worker never accesses Streamlit state.
-    gk=ss.get('gemini','')
-    gq=ss.get('groq','')
+    gk,gq=effective_keys()
     selected=provider
     file_name=upload.name if upload else 'saved dataset'
     raw=upload.getvalue() if upload else None

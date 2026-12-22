@@ -7,3 +7,4 @@ Live verification:
 - Supabase built-in SMTP is limited to project team addresses; custom SMTP is still required for unrestricted public email signups/password resets. Public model connections use user-provided keys.
 - Local Iris benchmark: 150 real measurements, automatic classification target species, 93.33% held-out accuracy, report and predictions generated.
 Automated regression suite: 20 passed in 33.30 seconds.
+Owner-managed provider access regression: 21 passed in 25.08 seconds. Host keys are restricted to the verified owner UUID; other users must supply their own keys.

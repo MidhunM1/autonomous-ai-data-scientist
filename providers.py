@@ -1,6 +1,6 @@
 """Bounded calls to provider JSON APIs; never execute generated code."""
 import json, os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 def groq_json(prompt, key, role):
@@ -16,8 +16,8 @@ def groq_json(prompt, key, role):
 
 @dataclass(frozen=True)
 class Connection:
-    gemini: str = ''
-    groq: str = ''
+    gemini: str = field(default='', repr=False)
+    groq: str = field(default='', repr=False)
     enabled: bool = False
     def available(self):
         return bool(self.gemini or self.groq)
@@ -35,6 +35,15 @@ class Connection:
             except Exception as exc:
                 errors.append('Groq '+(str(getattr(exc,'status_code',getattr(exc,'code',type(exc).__name__)))))
         raise RuntimeError('AI provider unavailable: '+', '.join(errors or ['not configured']))
+
+def session_keys(authenticated_uid=None, gemini='', groq=''):
+    """Grant hosted credentials only to the verified owner; BYOK overrides them."""
+    owner=os.getenv('MANAGED_PROVIDER_OWNER_ID','').strip()
+    if os.getenv('PUBLIC_DEMO')=='1' and owner and authenticated_uid==owner:
+        return (gemini or os.getenv('GEMINI_API_KEY',''),
+                groq or os.getenv('GROQ_API_KEY',''))
+    return gemini,groq
+
 
 def connection(key=None,groq=None,planning=False,provider=None):
     # On a public host never expose a developer's shared API quota to anonymous users.
